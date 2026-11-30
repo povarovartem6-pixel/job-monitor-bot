@@ -14,7 +14,6 @@ def extract_budget(text: str) -> Optional[int]:
     """Пытается извлечь числовой бюджет (₽) из строки. Возвращает None, если не нашёл."""
     if not text:
         return None
-    # Разделители тысяч, неразрывные пробелы
     normalized = text.replace("\xa0", " ").replace("\u2009", " ")
     matches = re.findall(r"\d[\d\s]*\d|\d+", normalized)
     for m in matches:
@@ -22,7 +21,6 @@ def extract_budget(text: str) -> Optional[int]:
             val = int(m.replace(" ", ""))
         except ValueError:
             continue
-        # Мелкие числа игнорируем — это скорее сроки, а не бюджеты
         if val >= 1000:
             return val
     return None
@@ -57,7 +55,7 @@ def matches_filters(
         extract_budget(job.get("budget_raw", ""))
         or extract_budget(job.get("description", ""))
     )
-    job["budget_value"] = budget_val  # сохраняем для форматтера
+    job["budget_value"] = budget_val
 
     if budget_val is not None and budget_val < config.MIN_BUDGET:
         logger.debug(
