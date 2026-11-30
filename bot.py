@@ -1,11 +1,12 @@
 """
-Точка входа. Здесь: логирование, мониторинг, хендлеры команд, запуск.
+Точка входа. Логирование, мониторинг, хендлеры команд, запуск.
 Все команды управления доступны ТОЛЬКО пользователю с ID == config.ADMIN_ID.
 """
 import asyncio
 import logging
 import sys
 
+import aiohttp
 from aiogram import Bot, Dispatcher, html
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -18,7 +19,6 @@ from formatter import format_message
 from job_filters import matches_filters
 from parsers import build_default_parsers
 
-# --- Логирование ---
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -27,7 +27,6 @@ logging.basicConfig(
 logger = logging.getLogger("job_bot")
 
 
-# --- Фильтр доступа: только админ ---
 class IsAdmin(BaseFilter):
     async def __call__(self, message: Message) -> bool:
         return (
@@ -49,7 +48,7 @@ async def monitor_loop(bot: Bot) -> None:
     if config.SILENT_FIRST_RUN:
         logger.info("SILENT_FIRST_RUN=True: первый цикл только запомнит заказы.")
 
-    async with aiohttp_session() as session:
+    async with aiohttp.ClientSession() as session:
         while True:
             try:
                 keywords = await db.load_keywords()
@@ -77,7 +76,6 @@ async def monitor_loop(bot: Bot) -> None:
                             continue
 
                         ok, matched_kw = matches_filters(job, keywords)
-                        # Помечаем в БД до отправки — защита от дублей при сбое
                         await db.mark_job_seen(job["job_id"], job["source"])
 
                         if not ok or not first_run_done:
@@ -92,7 +90,7 @@ async def monitor_loop(bot: Bot) -> None:
                             )
                             total_new += 1
                             logger.info("Отправлен заказ: %s", job["title"][:60])
-                            await asyncio.sleep(1.5)  # антифлуд
+                            await asyncio.sleep(1.5)
                         except Exception as e:
                             logger.error("Ошибка отправки сообщения: %s", e)
 
@@ -117,24 +115,8 @@ async def monitor_loop(bot: Bot) -> None:
             await asyncio.sleep(config.CHECK_INTERVAL_SECONDS)
 
 
-class aiohttp_session:
-    """Контекстный менеджер для aiohttp.ClientSession (чтобы не тащить лишние импорты)."""
-    def __init__(self) -> None:
-        import aiohttp
-        self._aiohttp = aiohttp
-        self._session = None
-
-    async def __aenter__(self):
-        self._session = self._aiohttp.ClientSession()
-        return self._session
-
-    async def __aexit__(self, exc_type, exc, tb):
-        if self._session is not None:
-            await self._session.close()
-
-
 # ============================================================
-# ХЕНДЛЕРЫ КОМАНД (доступны только ADMIN_ID)
+# ХЕНДЛЕРЫ КОМАНД (только ADMIN_ID)
 # ============================================================
 @dp.message(IsAdmin(), CommandStart())
 async def cmd_start(message: Message) -> None:
@@ -182,7 +164,6 @@ async def cmd_del_kw(message: Message, command: CommandObject) -> None:
     await message.answer(f"🗑 Ключевое слово «{html.quote(word)}» удалено.")
 
 
-# Fallback: ловит команды от посторонних, чтобы писать в лог, но НЕ отвечать
 @dp.message(lambda m: m.text and m.text.startswith("/"))
 async def cmd_from_stranger(message: Message) -> None:
     if message.from_user and message.from_user.id != config.ADMIN_ID:
@@ -190,7 +171,6 @@ async def cmd_from_stranger(message: Message) -> None:
             "Попытка команды от постороннего: id=%s username=@%s text=%r",
             message.from_user.id, message.from_user.username, message.text,
         )
-    # Намеренно молчим
 
 
 # ============================================================
