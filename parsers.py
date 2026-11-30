@@ -12,8 +12,8 @@
         "budget_raw":  "сырая строка с бюджетом (может быть пустой)",
     }
 
-⚠️ ВАЖНО: URL и CSS-селекторы в парсерах ниже — ПРИМЕРЫ.
-Перед запуском замените их на реальные адреса площадок, которые вы мониторите.
+⚠️ ВАЖНО: CSS-селекторы в HTML-парсерах ниже — ПРИМЕРЫ.
+Перед запуском проверьте их на актуальной вёрстке площадки (DevTools → Ctrl+Shift+C).
 """
 import logging
 from typing import Any
@@ -41,12 +41,7 @@ class BaseParser:
 
 
 class RSSParser(BaseParser):
-    """
-    Парсер RSS-ленты. Использует feedparser.
-
-    Пример использования:
-        RSSParser("FL.ru RSS", "https://www.fl.ru/rss/all.xml?category=3")
-    """
+    """Парсер RSS-ленты через feedparser."""
 
     def __init__(self, name: str, url: str):
         self.source_name = name
@@ -82,36 +77,14 @@ class RSSParser(BaseParser):
                 "title": entry.get("title", "Без названия"),
                 "description": entry.get("summary", ""),
                 "url": entry.get("link", ""),
-                "budget_raw": "",  # бюджет обычно спрятан в описании
+                "budget_raw": "",
             })
         logger.info("[%s] Получено %d записей из RSS.", self.source_name, len(jobs))
         return jobs
 
 
 class HTMLParser(BaseParser):
-    """
-    Парсер HTML-страницы со списком заказов. aiohttp + BeautifulSoup.
-
-    selectors — словарь CSS-селекторов:
-        item        — селектор карточки заказа (обязательно)
-        title       — заголовок внутри карточки
-        description — описание
-        budget      — блок с бюджетом
-        link        — ссылка на заказ
-
-    Пример:
-        HTMLParser(
-            "Kwork HTML",
-            "https://kwork.ru/projects",
-            selectors={
-                "item": ".wants-card",
-                "title": ".wants-card__header-title",
-                "description": ".wants-card__description-text",
-                "budget": ".wants-card__price",
-                "link": "a",
-            },
-        )
-    """
+    """Парсер HTML-страницы со списком заказов (aiohttp + BeautifulSoup)."""
 
     def __init__(self, name: str, url: str, selectors: dict[str, str]):
         self.source_name = name
@@ -148,7 +121,6 @@ class HTMLParser(BaseParser):
                     if url.startswith("/"):
                         url = self.url.rstrip("/") + url
 
-                # Уникальный ID: ссылка (лучше) или fallback по индексу
                 job_id = f"html_{self.source_name}_{hash(url) if url else idx}"
 
                 jobs.append({
@@ -172,14 +144,22 @@ class HTMLParser(BaseParser):
 def build_default_parsers() -> list[BaseParser]:
     """Список активных парсеров. ➕ Добавляйте сюда свои источники."""
     return [
-        # --- Пример RSS (замените URL!) ---
+        # --- 1. Freelancehunt (RSS) — бесплатные отклики с лимитом ---
         RSSParser(
-            "FL.ru RSS",
-            "https://www.fl.ru/rss/all.xml?category=3",
+            "Freelancehunt",
+            "https://freelancehunt.com/projects.rss",
         ),
-        # --- Пример HTML (замените URL и селекторы!) ---
+
+        # --- 2. Weblancer (RSS) — старая биржа, бесплатные заявки с лимитом ---
+        RSSParser(
+            "Weblancer",
+            "https://www.weblancer.net/rss/jobs.rss",
+        ),
+
+        # --- 3. Kwork (HTML) — отклики бесплатны (коннекты), RSS нет ---
+        # ⚠️ Если селекторы не совпадают — обновите через DevTools.
         HTMLParser(
-            "Kwork HTML",
+            "Kwork",
             "https://kwork.ru/projects",
             selectors={
                 "item": ".wants-card",
@@ -188,5 +168,26 @@ def build_default_parsers() -> list[BaseParser]:
                 "budget": ".wants-card__price",
                 "link": "a",
             },
+        ),
+
+        # --- 4. Freelancespace (HTML) — бесплатная IT-биржа ---
+        # ⚠️ Селекторы примерные, проверьте актуальную вёрстку.
+        HTMLParser(
+            "Freelancespace",
+            "https://freelancespace.ru/orders/",
+            selectors={
+                "item": ".order-card",
+                "title": ".order-card__title",
+                "description": ".order-card__desc",
+                "budget": ".order-card__budget",
+                "link": "a",
+            },
+        ),
+
+        # --- 5. Habr Career (RSS) — вакансии + проектные задачи, отклик бесплатный ---
+        # Если нужны только фриланс-заказы — закомментируйте блок.
+        RSSParser(
+            "Habr Career",
+            "https://career.habr.com/vacancies/rss?q=&type=all",
         ),
     ]
