@@ -16,10 +16,7 @@ def format_message(job: dict[str, Any], matched_kw: str) -> str:
 
     budget_val = job.get("budget_value")
     if budget_val is not None:
-        if budget_val >= config.MIN_BUDGET:
-            budget_str = f"от {budget_val:,} ₽".replace(",", " ")
-        else:
-            budget_str = f"{budget_val:,} ₽".replace(",", " ")
+        budget_str = f"{budget_val:,} ₽".replace(",", " ")
     else:
         budget_str = "Бюджет не указан"
 
